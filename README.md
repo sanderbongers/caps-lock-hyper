@@ -1,3 +1,5 @@
+<img src="src/CapsLockHyper.svg" width="96" height="96" alt="">
+
 # Caps Lock Hyper
 
 Use Caps Lock for Raycast shortcuts and for typing in capitals. A brief tap turns Caps Lock on or off, with no minimum hold time.
