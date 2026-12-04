@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+label=local.caps-lock-hyper
+app="$HOME/Applications/Caps Lock Hyper.app"
+agent="$HOME/Library/LaunchAgents/$label.plist"
+log="$HOME/Library/Logs/$label.log"
+job="gui/$(id -u)/$label"
+
+if [[ -e "$app" ]]; then
+    [[ ! -L "$app" && "$(plutil -extract CFBundleIdentifier raw "$app/Contents/Info.plist")" == "$label" ]] || {
+        echo "The application does not match Caps Lock Hyper. Nothing was removed." >&2; exit 1;
+    }
+fi
+if [[ -e "$agent" ]]; then
+    [[ ! -L "$agent" && "$(plutil -extract Label raw "$agent")" == "$label" &&
+        "$(plutil -extract ProgramArguments.0 raw "$agent")" == "$app/Contents/MacOS/CapsLockHyper" ]] || {
+        echo "The login service does not match this installation. Nothing was removed." >&2; exit 1;
+    }
+fi
+
+if launchctl print "$job" >/dev/null 2>&1; then
+    [[ -f "$agent" ]] || { echo "Missing login service file. Nothing was removed." >&2; exit 1; }
+    launchctl bootout "$job"
+fi
+for path in "$agent" "$app" "$log"; do
+    if [[ -e "$path" ]]; then
+        trash "$path"
+    fi
+done

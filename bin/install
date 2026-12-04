@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+src="$(cd "$(dirname "${BASH_SOURCE[0]}")/../src" && pwd)"
+label=local.caps-lock-hyper
+app="$HOME/Applications/Caps Lock Hyper.app"
+agent="$HOME/Library/LaunchAgents/$label.plist"
+domain="gui/$(id -u)"
+
+if [[ ! -e "$app" ]]; then
+    mkdir -p "$HOME/Applications"
+    stage="$(mktemp -d "$HOME/Applications/.caps-lock-hyper.XXXXXXXX")"
+    trap 'rm -rf "$stage"' EXIT
+    bundle="$stage/Caps Lock Hyper.app"
+    mkdir -p "$bundle/Contents/MacOS" "$bundle/Contents/Resources"
+    cp "$src/CapsLockHyper.icns" "$bundle/Contents/Resources/"
+    cp "$src/Info.plist" "$bundle/Contents/"
+    xcrun clang -Os -fobjc-arc -Wall -Wextra -Werror -Wno-unused-parameter \
+        "$src/caps-hyper.m" -framework AppKit -framework IOKit -o "$bundle/Contents/MacOS/CapsLockHyper"
+    codesign --sign - "$bundle"
+    codesign --verify --strict "$bundle"
+    mv "$bundle" "$app"
+fi
+mkdir -p "$HOME/Library/LaunchAgents" "$HOME/Library/Logs"
+if [[ ! -e "$agent" ]]; then
+    /usr/bin/python3 - "$agent" "$label" "$app" "$HOME/Library/Logs/$label.log" <<'PY'
+import plistlib, sys
+agent, label, app, log = sys.argv[1:]
+with open(agent, 'xb') as f:
+    plistlib.dump(dict(Label=label, ProgramArguments=[app + '/Contents/MacOS/CapsLockHyper'],
+                       RunAtLoad=True, KeepAlive=True, ThrottleInterval=30,
+                       StandardErrorPath=log, StandardOutPath=log), f)
+PY
+fi
+plutil -lint "$agent"
+if ! launchctl print "$domain/$label" >/dev/null 2>&1; then
+    launchctl bootstrap "$domain" "$agent"
+fi
+launchctl print "$domain/$label"
